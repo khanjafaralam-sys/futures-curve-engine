@@ -1,0 +1,12 @@
+[project]
+name = "futures-curve-engine"
+version = "1.0.0"
+requires-python = ">=3.12"
+dependencies = ["numpy", "pandas", "scipy", "numba", "pyarrow", "requests", "matplotlib", "ziglang"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
