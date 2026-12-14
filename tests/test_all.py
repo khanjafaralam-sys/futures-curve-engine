@@ -170,3 +170,8 @@ def test_execution_simulator():
     w = np.array(t["lots"]); c = [engine.CONTRACTS[k] for k in (2, 5, 10)]
     half = sum(0.5 * q * k["tick"] for q, k in zip(w, c)) / (w[1] * c[1]["dv01"])
     assert t["cost"].mean() == pytest.approx(half, rel=0.1)
+
+
+def test_overnight_rate_ignores_fixings_before_the_last_decision():
+    ix = pd.DatetimeIndex(["2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"])
+    assert curve.overnight_rate(pd.Series([3.9, 3.9, 4.15, 4.13], ix), dt.date(2026, 12, 14)) == pytest.approx(4.14)

@@ -4,6 +4,9 @@ version = "1.0.0"
 requires-python = ">=3.12"
 dependencies = ["numpy", "pandas", "scipy", "numba", "pyarrow", "requests", "matplotlib", "ziglang"]
 
+[tool.setuptools]
+packages = ["fce"]
+
 [project.optional-dependencies]
 dev = ["pytest"]
 

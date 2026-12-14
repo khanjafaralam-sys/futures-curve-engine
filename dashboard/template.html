@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Futures Curve Engine</title>
+<style>
+:root{color-scheme:light;--page:#f6f6f4;--s:#fff;--t:#191919;--t2:#666;--grid:#e6e6e3;--c1:#257de0;--c2:#f47230;--c3:#00b894;--neg:#ec4647;--mid:239,239,239;--pos:37,125,224;--negc:236,70,71}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#111;--s:#191919;--t:#efefef;--t2:#9c9c9c;--grid:#303030;--c1:#338ced;--c2:#e76624;--c3:#00a888;--neg:#eb6263;--mid:56,56,56;--pos:51,140,237;--negc:235,98,99}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--t);font:15px/1.5 system-ui,"Segoe UI",sans-serif}
+main{max-width:1120px;margin:0 auto;padding:32px 16px 64px}h1{font-size:28px;line-height:1.2;margin:0 0 8px}h2{font-size:20px;margin:40px 0 4px}h3{font-size:15px;margin:0}
+p{margin:4px 0 12px;max-width:72ch}.sub{color:var(--t2);font-size:13px;margin:0 0 8px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:20px 0}
+.card{background:var(--s);border-radius:10px;padding:16px;min-width:0}.wide{grid-column:1/-1}
+.tile b{display:block;font-size:28px;font-weight:600;line-height:1.25}.tile span{color:var(--t2);font-size:13px;display:block}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+svg{display:block;width:100%;overflow:visible}svg text{fill:var(--t2);font-size:12px}svg text.v{fill:var(--t)}
+.leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--t2);margin:4px 0}.leg i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}th{font-weight:500;color:var(--t2);text-align:right;padding:6px 8px;border-bottom:1px solid var(--grid)}td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--grid);white-space:nowrap}th:first-child,td:first-child{text-align:left}
+details{margin-top:8px;font-size:13px}summary{cursor:pointer;color:var(--t2)}
+#tip{position:fixed;pointer-events:none;background:var(--s);color:var(--t);border:1px solid var(--grid);border-radius:8px;padding:8px 10px;font-size:13px;box-shadow:0 4px 16px #0003;display:none;z-index:9;max-width:260px}#tip div{display:flex;gap:8px;align-items:center}#tip i{width:12px;height:3px;border-radius:2px;flex:none}#tip span{color:var(--t2)}
+.hit{fill:transparent}.hit:hover,.hit:focus{fill:var(--t);fill-opacity:.06;outline:none}
+button{font:inherit;font-size:13px;border:1px solid var(--grid);background:var(--s);color:var(--t2);border-radius:6px;padding:4px 12px;cursor:pointer}button[aria-pressed=true]{color:var(--t);border-color:var(--c1)}
+li{margin:4px 0;max-width:80ch}
+</style></head><body><main>
+<h1>Do US rates butterflies still pay after costs?</h1>
+<p id="lede"></p><p class="sub" id="stamp"></p>
+<div class="tiles" id="tiles"></div>
+
+<h2>The curve today</h2>
+<p class="sub" id="curveNote"></p>
+<div class="grid">
+<div class="card wide"><h3>SOFR forward curve</h3><p class="sub">Three-month forward rate by contract, convexity adjusted, %</p><div id="fwd"></div><details><summary>Contract table</summary><div class="scroll" id="stripT"></div></details></div>
+<div class="card"><h3>Implied Fed path</h3><p class="sub">Overnight rate after each FOMC meeting, %. Smoothest path that fits the futures.</p><div id="fed"></div><details><summary>Table</summary><div class="scroll" id="fedT"></div></details></div>
+<div class="card"><h3>Rich and cheap contracts</h3><p class="sub">Rate against a cubic through six neighbours, bp. Above zero is cheap. Around the 2027 peak, part of the gap is just the sharp bend in the curve.</p><div id="rc"></div></div>
+<div class="card wide"><h3>Treasury butterfly signals</h3><p class="sub" id="sigNote"></p><div class="scroll" id="sig"></div></div>
+</div>
+
+<h2>Walk-forward backtest</h2>
+<p>Rules were fixed and committed to git before the first run. Each January picks a setup using only the previous three years. Every open fly targets $10,000 of daily volatility.</p>
+<div class="grid">
+<div class="card wide"><h3>Cumulative P&amp;L</h3><p class="sub">$ million, out of sample</p><div id="tog" role="group" aria-label="Cost view"><button data-k="net" aria-pressed="true">After costs</button> <button data-k="gross" aria-pressed="false">Before costs</button></div><div id="eq"></div></div>
+<div class="card"><h3>Where the P&amp;L went</h3><p class="sub">PCA flies, whole test period, $ thousand</p><div id="attr"></div></div>
+<div class="card"><h3>How cheap would trading need to be?</h3><p class="sub">Sharpe ratio by cost level, where 1 is the assumed cost</p><div id="cost"></div></div>
+<div class="card wide"><h3>Results by method</h3><div class="scroll" id="methT"></div></div>
+<div class="card wide"><h3>Stress periods</h3><p class="sub">Net P&amp;L, $ thousand. Zero means no position was open.</p><div class="scroll" id="stressT"></div></div>
+</div>
+
+<h2>Could it just be luck?</h2>
+<div class="grid">
+<div class="card"><h3>All 54 setups tried</h3><p class="sub" id="trNote"></p><div id="tr"></div></div>
+<div class="card"><h3>Does the test data match real futures?</h3><p class="sub">Yield moves against futures price moves since 2012, roll weeks excluded</p><div class="scroll" id="futT"></div></div>
+</div>
+
+<h2>Execution simulator</h2>
+<p id="exNote"></p>
+<div class="grid"><div class="card wide"><h3>Cost of one 2-5-10 fly</h3><p class="sub">Share of 10,000 simulated trades by cost in bp of belly risk, before fees. Below zero means the trade earned the spread.</p><div id="ex" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))"></div><div class="scroll" id="exT" style="margin-top:12px"></div></div></div>
+
+<h2>Limits</h2>
+<ul>
+<li>The backtest uses constant-maturity Treasury yields, because free futures history jumps at every roll. The futures match above is close, not exact.</li>
+<li>Free SOFR futures history is nearly empty, so SOFR is a snapshot here and was not backtested.</li>
+<li>Futures DV01s and half-tick costs are fixed assumptions. Real costs rise in stress.</li>
+<li>Order flow in the simulator is invented, not fitted to exchange data. Compare its policies with each other, and do not read its levels as real fills.</li>
+<li>Research and education only, not trading advice.</li>
+</ul>
+</main><div id="tip" role="status"></div>
+<script>
+const R=/*DATA*/;
+const NS='http://www.w3.org/2000/svg',$=q=>document.getElementById(q),f=(x,d=2)=>x==null?'–':(x<0&&+x.toFixed(d)!==0?'−':'')+Math.abs(x).toFixed(d),k=x=>(x<0?'−':'')+Math.abs(Math.round(x/1e3)).toLocaleString('en-US');
+const M={static:['50/50 wings','var(--c2)'],pca:['PCA neutral','var(--c1)'],kalman:['Kalman','var(--c3)']};
+const el=(n,a={},p)=>{const e=document.createElementNS(NS,n);for(const i in a)e.setAttribute(i,a[i]);p&&p.append(e);return e};
+const tx=(p,x,y,s,a={})=>{const e=el('text',{x,y,...a},p);e.textContent=s;return e};
+const tip=$('tip');
+function show(ev,head,rows){tip.replaceChildren();const h=document.createElement('span');h.textContent=head;tip.append(h);
+ rows.forEach(([v,n,c])=>{const d=document.createElement('div');if(c){const i=document.createElement('i');i.style.background=c;d.append(i)}const b=document.createElement('b');b.textContent=v;const s=document.createElement('span');s.textContent=n;d.append(b,s);tip.append(d)});
+ tip.style.display='block';const r=ev.target.getBoundingClientRect(),X=ev.clientX??r.x+r.width/2,Y=ev.clientY??r.y,w=tip.offsetWidth;tip.style.left=Math.max(8,Math.min(innerWidth-w-8,X+14))+'px';tip.style.top=Math.max(8,Y-tip.offsetHeight-12)+'px'}
+const hide=()=>tip.style.display='none';
+function ticks(a,b,n=5){const s0=(b-a)/n,m=10**Math.floor(Math.log10(s0)),s=[1,2,2.5,5,10].map(x=>x*m).find(x=>x>=s0);const o=[];for(let v=Math.ceil(a/s-1e-9)*s;v<=b+s*1e-6;v+=s)o.push(Math.abs(v)<1e-9?0:v);return o}
+function frame(box,H,lo,hi,fmt,L=44,Rr=12){box.replaceChildren();const W=Math.max(220,box.clientWidth),s=el('svg',{viewBox:`0 0 ${W} ${H}`,height:H,role:'img'},box),T=10,B=26;const y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+ ticks(lo,hi,4).forEach(v=>{el('line',{x1:L,x2:W-Rr,y1:y(v),y2:y(v),stroke:v===0?'var(--t2)':'var(--grid)','stroke-width':1},s);tx(s,L-8,y(v)+4,fmt(v),{'text-anchor':'end'})});return{s,W,H,L,Rr,T,B,y}}
+// series:[{name,color,v,step}], labels: x text, xt: [[index,text]]
+function line(box,{series,labels,xt,fmt=v=>f(v),tf,H=260,pad=.06,ends=false,xpos,legend=true,label=''}){
+ const all=series.flatMap(s=>s.v).filter(v=>v!=null);let lo=Math.min(...all),hi=Math.max(...all);const g=(hi-lo)*pad||1;lo-=g;hi+=g;
+ const F=frame(box,H,lo,hi,fmt,44,ends?104:12),n=labels.length,xp=xpos||labels.map((_,i)=>i),x=i=>F.L+(xp[i]-xp[0])/(xp[n-1]-xp[0])*(F.W-F.L-F.Rr);F.s.setAttribute('aria-label',label);
+ let last=-99;xt.forEach(([i,t])=>{const X=x(i);if(X-last<58||X>F.W-F.Rr+4)return;last=X;tx(F.s,X,F.H-6,t,{'text-anchor':i===0?'start':'middle'})});
+ series.forEach(s=>{let d='';s.v.forEach((v,i)=>{if(v==null)return;d+=d?(s.step?`H${x(i)}V${F.y(v)}`:`L${x(i)},${F.y(v)}`):`M${x(i)},${F.y(v)}`});el('path',{d,fill:'none',stroke:s.color,'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'},F.s)});
+ if(ends){let e=series.map(s=>({s,y:F.y(s.v[n-1])})).sort((a,b)=>a.y-b.y);e.forEach((o,i)=>{if(i&&o.y-e[i-1].y<15)o.y=e[i-1].y+15});e.forEach(o=>{const y0=F.y(o.s.v[n-1]);el('path',{d:`M${F.W-F.Rr+3},${y0}L${F.W-F.Rr+14},${o.y}`,stroke:o.s.color,'stroke-width':1.5,fill:'none'},F.s);tx(F.s,F.W-F.Rr+18,o.y+4,o.s.name)})}
+ const c=el('line',{y1:F.T,y2:F.H-F.B,stroke:'var(--t2)','stroke-width':1,visibility:'hidden'},F.s),dots=series.map(s=>el('circle',{r:4,fill:s.color,stroke:'var(--s)','stroke-width':2,visibility:'hidden'},F.s)),h=el('rect',{x:F.L,y:0,width:F.W-F.L-F.Rr,height:F.H,fill:'transparent',tabindex:0},F.s);let cur=n-1;
+ const at=(i,ev)=>{cur=i;c.setAttribute('x1',x(i));c.setAttribute('x2',x(i));c.setAttribute('visibility','visible');series.forEach((s,j)=>{const v=s.v[i];dots[j].setAttribute('visibility',v==null?'hidden':'visible');if(v!=null){dots[j].setAttribute('cx',x(i));dots[j].setAttribute('cy',F.y(v))}});show(ev,labels[i],series.map(s=>[(tf||fmt)(s.v[i]),s.name,s.color]))};
+ const off=()=>{hide();c.setAttribute('visibility','hidden');dots.forEach(d=>d.setAttribute('visibility','hidden'))};
+ h.onpointermove=ev=>{const r=F.s.getBoundingClientRect(),px=(ev.clientX-r.x)*F.W/r.width;let b=0;for(let i=0;i<n;i++)if(Math.abs(x(i)-px)<Math.abs(x(b)-px))b=i;at(b,ev)};h.onpointerleave=off;h.onblur=off;h.onkeydown=ev=>{if(ev.key==='ArrowLeft')at(Math.max(0,cur-1),ev);if(ev.key==='ArrowRight')at(Math.min(n-1,cur+1),ev)};
+ if(legend&&series.length>1){const l=document.createElement('div');l.className='leg';series.forEach(s=>{const d=document.createElement('span'),i=document.createElement('i');i.style.background=s.color;d.append(i,s.name);l.append(d)});box.prepend(l)}return F}
+function bars(box,{rows,fmt=v=>f(v),H=240,vals=true,color,every=1,ref,lo,hi,label=''}){
+ const v=rows.map(r=>r.v).filter(x=>x!=null);lo=lo??Math.min(0,...v);hi=hi??Math.max(0,...v);const g=(hi-lo)*.1;if(lo<0)lo-=g;hi+=g;const F=frame(box,H,lo,hi,fmt),n=rows.length,w=(F.W-F.L-F.Rr)/n,b=Math.min(24,Math.max(1,w-2));F.s.setAttribute('aria-label',label);
+ rows.forEach((r,i)=>{const X=F.L+w*i+w/2;if(r.v!=null&&r.v!==0){const y0=F.y(0),y1=F.y(r.v),rad=Math.min(4,b/2,Math.abs(y1-y0)),s=r.v>0?1:-1;el('path',{d:`M${X-b/2},${y0}V${y1+s*rad}Q${X-b/2},${y1} ${X-b/2+rad},${y1}H${X+b/2-rad}Q${X+b/2},${y1} ${X+b/2},${y1+s*rad}V${y0}Z`,fill:r.c||color||'var(--c1)'},F.s);if(vals)tx(F.s,X,y1+(s>0?-6:15),fmt(r.v),{'text-anchor':'middle',class:'v'})}
+  if(i%every===0)tx(F.s,X,F.H-6,r.n,{'text-anchor':'middle'});const h=el('rect',{class:'hit',x:X-w/2,y:F.T,width:w,height:F.H-F.T-F.B,tabindex:vals?0:-1},F.s);h.onpointermove=h.onfocus=ev=>show(ev,r.t||r.n,[[r.v==null?'Not measured':(r.tf||fmt)(r.v),r.u||'']]);h.onpointerleave=h.onblur=hide});return{...F,w}}
+function table(box,head,rows){const t=document.createElement('table'),h=t.createTHead().insertRow();head.forEach(x=>{const c=document.createElement('th');c.scope='col';c.textContent=x;h.append(c)});const b=t.createTBody();rows.forEach(r=>{const tr=b.insertRow();r.forEach(x=>{const c=tr.insertCell();if(x&&x.bg){c.textContent=x.t;c.style.background=x.bg}else c.textContent=x})});box.replaceChildren(t)}
+const P=R.methods.pca,S=R.sofr,X=R.execution,mon=d=>new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short',year:'2-digit'}),day=d=>new Date(d+'T12:00').toLocaleDateString('en-US',{day:'numeric',month:'short',year:'numeric'});
+$('lede').textContent=`Not in this test. From ${R.oos[0].slice(0,4)} to ${R.oos[1].slice(0,4)}, factor-neutral Treasury flies made $${k(P.gross_total)}k before costs and paid $${k(P.cost_total)}k to trade. The engine below builds the curve, finds the trades, simulates the fills and shows why the edge disappears.`;
+$('stamp').textContent=`SOFR futures ${day(S.asof)} · Treasury yields ${day(R.data.last)} · built ${R.generated.replace('T',' ')}`;
+[[f(P.net.sharpe),'Net Sharpe ratio',`95% range ${f(P.ci[0])} to ${f(P.ci[1])}`],[f(P.gross.sharpe),'Sharpe before costs','Positive, but weak'],[Math.round(R.breakeven_cost.pca*100)+'%','Break-even cost','Share of assumed cost it could afford'],[Math.round(R.pbo*100)+'%','Chance of overfitting','Picking the best setup is a coin flip']].forEach(a=>{const d=document.createElement('div');d.className='card tile';const s=document.createElement('span'),b=document.createElement('b'),u=document.createElement('span');s.textContent=a[1];b.textContent=a[0];u.textContent=a[2];d.append(s,b,u);$('tiles').append(d)});
+$('curveNote').textContent=`${S.strip.length} SOFR contracts with fresh prices and real volume; ${S.dropped} others left out. Overnight rate ${f(S.overnight)}%. Implied par swap rates: 2y ${f(S.swaps[2])}%, 5y ${f(S.swaps[5])}%.`;
+table($('stripT'),['Contract','Starts','Price','Convexity bp','Forward %','Fly bp','Rich/cheap bp','Volume'],S.strip.map(c=>[c.contract,c.start,c.price.toFixed(4),f(c.convexity_bp,1),f(c.forward,3),f(c.fly_bp,1),f(c.residual_bp,1),c.volume.toLocaleString('en-US')]));
+table($('fedT'),['Meeting','Step bp','Rate after %'],S.fed.map(m=>[day(m.meeting),f(m.step_bp,1),f(m.rate)]));
+$('sigNote').textContent=`Z-score of each PCA-neutral fly on ${day(R.data.last)}. Positive (blue) means the belly is cheap, negative (red) means it is rich. The backtest says not to trade these.`;
+const heat=z=>{const a=Math.min(1,Math.abs(z)/3)*.75;return{t:f(z),bg:`color-mix(in srgb,rgb(var(${z>0?'--pos':'--negc'})) ${a*60}%,rgb(var(--mid)))`}};
+table($('sig'),['Fly','60 days','120 days','250 days','Short wing','Long wing','Daily vol bp','Half-life, days'],R.signals.map(s=>[s.fly,heat(s.z60),heat(s.z120),heat(s.z250),f(s.ws),f(s.wl),f(s.vol_bp),f(s.hl120,1)]));
+table($('methT'),['Method','Sharpe before costs','Net Sharpe','95% range','Deflated Sharpe prob.','Net $k a year','Volatility $k','Worst drawdown $k','Time in market'],Object.entries(R.methods).map(([m,q])=>[M[m][0],f(q.gross.sharpe),f(q.net.sharpe),`${f(q.ci[0])} to ${f(q.ci[1])}`,Math.round(q.dsr*100)+'%',k(q.net.annual),k(q.net.vol),k(q.net.max_dd),Math.round(q.in_market*100)+'%']));
+table($('stressT'),['Period','50/50 wings','PCA neutral','Kalman'],R.stress.map(s=>[s.period,k(s.static),k(s.pca),k(s.kalman)]));
+table($('futT'),['Future','Yield point','Daily correlation','Weekly correlation'],R.futures_check.map(c=>[c.contract,c.tenor+'y',f(c.corr),f(c.corr5)]));
+$('trNote').textContent=`Number of setups by net Sharpe, full period. The best of 54 reached ${f(Math.max(...R.trials.map(t=>t.sharpe)))}. Luck alone would be expected to produce ${f(P.hurdle)}.`;
+$('exNote').textContent=`A C++ matching engine runs three correlated order books and trades the fly three ways. Resting the belly cuts cost to ${Math.round(X.policies[1].vs_assumed*100)}% of the backtest assumption, fees included. The strategy needs ${Math.round(R.breakeven_cost.pca*100)}%, so even that does not save it. Resting every leg looks free, but leaves up to ${f(X.policies[2].unhedged,1)}x the belly risk unhedged in bad cases, and the flow is stylised.`;
+table($('exT'),['Policy','Mean bp','95th percentile bp','Filled passively','Seconds to finish','Unhedged share, 95th pct'],X.policies.map(p=>[p.policy,f(p.mean),f(p.p95),Math.round(p.passive*100)+'%',f(p.seconds,0),Math.round(p.unhedged*100)+'%']));
+let view='net';
+function draw(){
+ const st=S.strip,yt=st.map((c,i)=>[i,c.start]).filter(([i,d])=>i===0||d.slice(5,7)==='03').map(([i,d])=>[i,mon(d)]);
+ line($('fwd'),{series:[{name:'Forward rate',color:'var(--c1)',v:st.map(c=>c.forward)}],labels:st.map(c=>c.contract+', starts '+mon(c.start)),xt:yt,H:260,tf:v=>f(v,3)+'%',label:'SOFR forward curve'});
+ line($('fed'),{series:[{name:'Overnight rate',color:'var(--c1)',step:1,v:[S.overnight,...S.fed.map(m=>m.rate)]}],labels:['Today',...S.fed.map(m=>day(m.meeting))],xpos:[+new Date(S.asof),...S.fed.map(m=>+new Date(m.meeting))],xt:[[0,'Today'],...S.fed.map((m,i)=>[i+1,mon(m.meeting)])],tf:v=>f(v)+'%',H:240,label:'Implied Fed path'});
+ bars($('rc'),{rows:st.filter(c=>c.residual_bp!=null).map(c=>({n:c.contract.slice(3),t:c.contract,v:c.residual_bp,u:'bp against neighbours'})),vals:false,every:3,H:240,label:'Rich and cheap contracts'});
+ const E=R.equity,yr=E.d.map((d,i)=>[i,d.slice(0,4)]).filter(([i,y])=>i===0||E.d[i-1].slice(0,4)!==y);
+ line($('eq'),{series:Object.keys(M).map(m=>({name:M[m][0],color:M[m][1],v:E[m+'_'+view].map(v=>v/1e6)})),labels:E.d.map(day),xt:yr,ends:true,H:320,fmt:v=>f(v,1),tf:v=>'$'+f(v)+'m',label:'Cumulative P&L by method'});
+ bars($('attr'),{rows:[{n:'Yield moves',v:R.attribution.move/1e3},{n:'Carry, roll',v:R.attribution.carry/1e3},{n:'Costs',v:-P.cost_total/1e3},{n:'Net',v:(P.gross_total-P.cost_total)/1e3}].map(r=>({...r,c:r.v<0?'var(--neg)':'var(--c1)',u:'$ thousand'})),fmt:v=>(v<0?'−':'')+Math.abs(Math.round(v)).toLocaleString('en-US'),H:260,label:'P&L attribution'});
+ const C=R.cost_sensitivity;line($('cost'),{series:Object.keys(M).map(m=>({name:M[m][0],color:M[m][1],v:C.map(c=>c[m])})),labels:C.map(c=>c.mult+'x assumed cost'),xpos:C.map(c=>c.mult),xt:C.map((c,i)=>[i,c.mult+'x']),H:236,label:'Sharpe by cost level'});
+ const t=R.trials.map(a=>a.sharpe),lo=Math.floor(Math.min(...t)*20)/20,hi=.35,w=.05,n=Math.round((hi-lo)/w),h=Array(n).fill(0);t.forEach(v=>h[Math.min(n-1,Math.floor((v-lo)/w+1e-9))]++);
+ const F=bars($('tr'),{rows:h.map((v,i)=>({n:f(lo+i*w),t:`${f(lo+i*w)} to ${f(lo+(i+1)*w)}`,v,u:'setups'})),vals:false,every:Math.ceil(n/6),fmt:v=>f(v,0),H:240,label:'Distribution of trial Sharpe ratios'});
+ const xh=F.L+(P.hurdle-lo)/w*F.w;el('line',{x1:xh,x2:xh,y1:F.T,y2:F.H-F.B,stroke:'var(--t2)','stroke-width':1.5,'stroke-dasharray':'6 4'},F.s);tx(F.s,xh-6,F.T+12,'Luck '+f(P.hurdle),{'text-anchor':'end'});
+ $('ex').replaceChildren();const mx=Math.max(...X.policies.flatMap(p=>p.hist))/1e4*100;X.policies.map(p=>{const d=document.createElement('div'),s=document.createElement('p'),b=document.createElement('div');s.className='sub';s.textContent=`${p.policy}, mean ${f(p.mean)}bp`;d.append(s,b);$('ex').append(d);return()=>bars(b,{rows:p.hist.map((v,i)=>({n:f(p.edges[i],1),t:`${f(p.edges[i])} to ${f(p.edges[i+1])} bp`,v:v/100,tf:z=>f(z,1)+'%',u:'of trades'})),vals:false,every:10,fmt:v=>f(v,0)+'%',H:180,hi:mx,label:p.policy})}).forEach(go=>go());
+}
+document.querySelectorAll('#tog button').forEach(b=>b.onclick=()=>{view=b.dataset.k;document.querySelectorAll('#tog button').forEach(o=>o.setAttribute('aria-pressed',o===b));draw()});
+draw();let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(draw,120)});
+</script></body></html>

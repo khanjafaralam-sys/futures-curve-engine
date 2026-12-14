@@ -7,9 +7,20 @@ import numpy as np
 import pandas as pd
 
 # federalreserve.gov FOMC calendar, read 2026-12-15. Decision days; 2027-28 dates are tentative.
-FOMC = [dt.date(2027, 1, 27), dt.date(2027, 3, 17), dt.date(2027, 4, 28), dt.date(2027, 6, 9),
+FOMC = [dt.date(2026, 12, 9), dt.date(2027, 1, 27), dt.date(2027, 3, 17), dt.date(2027, 4, 28), dt.date(2027, 6, 9),
         dt.date(2027, 7, 28), dt.date(2027, 9, 15), dt.date(2027, 10, 27), dt.date(2027, 11, 17),
         dt.date(2028, 1, 26)]
+
+
+def overnight_rate(fixings: pd.Series, today: dt.date) -> float:
+    """Average fixing since the last FOMC decision took effect, so old policy rates never leak in."""
+    last = max((m for m in FOMC if m < today), default=None)
+    if last is None or today > FOMC[-1]:
+        raise ValueError("update the FOMC dates in fce/curve.py")
+    recent = fixings[fixings.index.date > last].iloc[-5:]
+    if recent.empty:
+        raise ValueError("no fixing since the last FOMC decision yet, try again tomorrow")
+    return float(recent.mean())
 
 
 def imm(year: int, month: int) -> dt.date:
